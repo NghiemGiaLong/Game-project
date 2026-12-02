@@ -104,6 +104,7 @@ GameObject:
   - component: {fileID: 7039535977720132649}
   - component: {fileID: 1290465465669763448}
   - component: {fileID: 1610562727957333722}
+  - component: {fileID: 8761558263465974319}
   m_Layer: 0
   m_Name: Player_Orestes
   m_TagString: Untagged
@@ -194,3 +195,22 @@ MonoBehaviour:
   _flipThreshold: 0.05
   _spriteRenderer: {fileID: 120099538899161143}
   _defaultFacingLeft: 0
+--- !u!114 &8761558263465974319
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8358030126110528671}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae383b5eb11b9db489238f371eef210b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OrestesGame.Interaction.PlayerInteractor
+  _interactAction: {fileID: 1781555164194001046, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  _interactRadius: 1.25
+  _detectionOffset: {x: 0, y: 0.875, z: 0}
+  _interactableLayer:
+    serializedVersion: 2
+    m_Bits: 64
+  _logTargetChanges: 1
