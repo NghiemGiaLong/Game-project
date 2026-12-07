@@ -12,10 +12,13 @@ namespace OrestesGame.Player
         [SerializeField] private InputActionReference _moveAction;
 
         [Header("Movement Settings")]
-        [Tooltip("Horizontal (X) and depth (Z) movement speed in Unity units/sec.")]
+        [Tooltip("Movement speed in Unity units/sec.")]
         [SerializeField] private float _moveSpeed = 3.5f;
 
-        [Tooltip("Minimum horizontal input required to flip the sprite.")]
+        [Tooltip("Enable W/S depth movement on the Z axis. Leave unchecked for 2D horizontal-only movement (A/D).")]
+        [SerializeField] private bool _allowDepthMovement;
+
+        [Tooltip("Minimum horizontal input required to move/flip the sprite.")]
         [SerializeField] private float _flipThreshold = 0.05f;
 
         [Header("Presentation")]
@@ -35,8 +38,11 @@ namespace OrestesGame.Player
         {
             _rb = GetComponent<Rigidbody>();
 
-            // Lock rotation to prevent 3D physics from tipping the 2D sprite over
-            _rb.constraints = RigidbodyConstraints.FreezeRotation;
+            // Lock rotation (and Z position in 2D mode) so 3D collisions never tip or push the sprite off its lane
+            _rb.constraints = _allowDepthMovement
+                ? RigidbodyConstraints.FreezeRotation
+                : RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionZ;
+
             _rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
             _rb.interpolation = RigidbodyInterpolation.Interpolate;
 
@@ -98,7 +104,7 @@ namespace OrestesGame.Player
 
                 if (_rb != null)
                 {
-                    // Zero XZ velocity immediately while preserving vertical gravity
+                    // Zero horizontal/depth velocity immediately while preserving vertical gravity
                     _rb.linearVelocity = new Vector3(0f, _rb.linearVelocity.y, 0f);
                 }
             }
@@ -112,25 +118,34 @@ namespace OrestesGame.Player
                 return;
             }
 
-            _moveInput = _moveAction.action.ReadValue<Vector2>();
+            Vector2 rawInput = _moveAction.action.ReadValue<Vector2>();
 
-            // Prevent faster diagonal movement on the XZ plane
-            if (_moveInput.sqrMagnitude > 1f)
+            if (!_allowDepthMovement)
             {
-                _moveInput.Normalize();
+                // Snap horizontal input so accidental W+D or S+D diagonal normalization does not slow horizontal speed
+                float horizontal = Mathf.Abs(rawInput.x) > _flipThreshold ? Mathf.Sign(rawInput.x) : 0f;
+                _moveInput = new Vector2(horizontal, 0f);
+                return;
             }
+
+            if (rawInput.sqrMagnitude > 1f)
+            {
+                rawInput.Normalize();
+            }
+
+            _moveInput = rawInput;
         }
 
         private void ApplyMovement()
         {
             Vector3 currentVelocity = _rb.linearVelocity;
-            Vector3 targetVelocity = new Vector3(
+            float zVelocity = _allowDepthMovement ? _moveInput.y * _moveSpeed : 0f;
+
+            _rb.linearVelocity = new Vector3(
                 _moveInput.x * _moveSpeed,
                 currentVelocity.y,
-                _moveInput.y * _moveSpeed
+                zVelocity
             );
-
-            _rb.linearVelocity = targetVelocity;
         }
 
         private void UpdateSpriteFacing()
