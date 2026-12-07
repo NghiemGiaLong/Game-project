@@ -20,3 +20,14 @@ MonoBehaviour:
     _content: Another morning in Avalon. Same ceiling, same silence.
   - _speakerName: 
     _content: Press E or Space to close this dialogue.
+  _choices:
+  - _choiceText: '[A] Make the bed'
+    _nextDialogue: {fileID: 11400000, guid: 75748bd247457974485f062ba67a5a8d, type: 2}
+    _flagToSet: FLAG_SCN01_BED_TIDIED
+    _goodnessDelta: 1
+    _apathyDelta: 0
+  - _choiceText: '[B] Leave it messy'
+    _nextDialogue: {fileID: 11400000, guid: 81348533c1d8bd3428522657d3719f6b, type: 2}
+    _flagToSet: FLAG_SCN01_BED_IGNORED
+    _goodnessDelta: 0
+    _apathyDelta: 1

@@ -1,4 +1,5 @@
 using System;
+using OrestesGame.Core;
 using OrestesGame.Interaction;
 using OrestesGame.Player;
 using UnityEngine;
@@ -22,19 +23,27 @@ namespace OrestesGame.Dialogue
         [Tooltip("PlayerInteractor on Player_Orestes in the scene.")]
         [SerializeField] private PlayerInteractor _playerInteractor;
 
+        [Header("Story State")]
+        [Tooltip("StoryStateManager used to record flags and hidden stats.")]
+        [SerializeField] private StoryStateManager _storyStateManager;
+
         private DialogueData _currentDialogue;
         private int _currentLineIndex = -1;
         private bool _isDialogueActive;
+        private bool _isWaitingForChoice;
 
-        // Frame guards prevent the same E press from skipping line 0 or re-opening dialogue
+        // Frame guards prevent the same E/Space press from skipping line 0 or re-opening dialogue
         private int _openedFrame = -1;
         private int _closedFrame = -1;
         private bool _hasPendingInteractionUnlock;
 
         public bool IsDialogueActive => _isDialogueActive;
+        public bool IsWaitingForChoice => _isWaitingForChoice;
 
         public event Action OnDialogueStarted;
         public event Action<DialogueLine> OnLineDisplayed;
+        public event Action<DialogueChoice[]> OnChoicesPresented;
+        public event Action OnChoicesHidden;
         public event Action OnDialogueEnded;
 
         private void OnEnable()
@@ -74,21 +83,19 @@ namespace OrestesGame.Dialogue
                 return;
             }
 
-            _currentDialogue = dialogueData;
-            _currentLineIndex = 0;
             _isDialogueActive = true;
             _openedFrame = Time.frameCount;
             _hasPendingInteractionUnlock = false;
 
             LockPlayerControl(true);
-
             OnDialogueStarted?.Invoke();
-            DisplayCurrentLine();
+
+            BeginDialogueNode(dialogueData);
         }
 
         public void AdvanceDialogue()
         {
-            if (!_isDialogueActive)
+            if (!_isDialogueActive || _isWaitingForChoice)
             {
                 return;
             }
@@ -97,10 +104,56 @@ namespace OrestesGame.Dialogue
 
             if (_currentLineIndex >= _currentDialogue.Lines.Length)
             {
+                if (_currentDialogue.HasChoices)
+                {
+                    _isWaitingForChoice = true;
+                    OnChoicesPresented?.Invoke(_currentDialogue.Choices);
+                    return;
+                }
+
                 EndDialogue();
                 return;
             }
 
+            DisplayCurrentLine();
+        }
+
+        public void SelectChoice(int choiceIndex)
+        {
+            if (!_isDialogueActive || !_isWaitingForChoice || _currentDialogue == null || !_currentDialogue.HasChoices)
+            {
+                return;
+            }
+
+            if (choiceIndex < 0 || choiceIndex >= _currentDialogue.Choices.Length)
+            {
+                Debug.LogWarning($"[DialogueController] Choice index out of range: {choiceIndex}");
+                return;
+            }
+
+            DialogueChoice selectedChoice = _currentDialogue.Choices[choiceIndex];
+            _isWaitingForChoice = false;
+            _openedFrame = Time.frameCount;
+
+            OnChoicesHidden?.Invoke();
+            ApplyChoiceState(selectedChoice);
+
+            if (selectedChoice.NextDialogue != null && selectedChoice.NextDialogue.HasLines)
+            {
+                BeginDialogueNode(selectedChoice.NextDialogue);
+                return;
+            }
+
+            EndDialogue();
+        }
+
+        private void BeginDialogueNode(DialogueData dialogueData)
+        {
+            _currentDialogue = dialogueData;
+            _currentLineIndex = 0;
+            _isWaitingForChoice = false;
+
+            OnChoicesHidden?.Invoke();
             DisplayCurrentLine();
         }
 
@@ -110,13 +163,35 @@ namespace OrestesGame.Dialogue
             OnLineDisplayed?.Invoke(line);
         }
 
+        private void ApplyChoiceState(DialogueChoice choice)
+        {
+            bool hasStateEffect = !string.IsNullOrWhiteSpace(choice.FlagToSet)
+                || choice.GoodnessDelta != 0
+                || choice.ApathyDelta != 0;
+
+            if (!hasStateEffect)
+            {
+                return;
+            }
+
+            if (_storyStateManager == null)
+            {
+                Debug.LogWarning("[DialogueController] StoryStateManager is not assigned; choice flag/stats were skipped.");
+                return;
+            }
+
+            _storyStateManager.ApplyChoiceEffects(choice.FlagToSet, choice.GoodnessDelta, choice.ApathyDelta);
+        }
+
         private void EndDialogue()
         {
             _isDialogueActive = false;
+            _isWaitingForChoice = false;
             _currentDialogue = null;
             _currentLineIndex = -1;
             _closedFrame = Time.frameCount;
 
+            OnChoicesHidden?.Invoke();
             LockPlayerControl(false);
             OnDialogueEnded?.Invoke();
         }
@@ -146,7 +221,7 @@ namespace OrestesGame.Dialogue
 
         private void HandleAdvancePerformed(InputAction.CallbackContext context)
         {
-            if (!_isDialogueActive || Time.frameCount == _openedFrame)
+            if (!_isDialogueActive || _isWaitingForChoice || Time.frameCount == _openedFrame)
             {
                 return;
             }
