@@ -27,8 +27,9 @@ namespace OrestesGame.Player
 
         private Rigidbody _rb;
         private Vector2 _moveInput;
+        private bool _isMovementEnabled = true;
 
-        public bool IsMoving => _moveInput.sqrMagnitude > 0.001f;
+        public bool IsMoving => _isMovementEnabled && _moveInput.sqrMagnitude > 0.001f;
 
         private void Awake()
         {
@@ -65,13 +66,42 @@ namespace OrestesGame.Player
 
         private void Update()
         {
+            if (!_isMovementEnabled)
+            {
+                return;
+            }
+
             ReadInput();
             UpdateSpriteFacing();
         }
 
         private void FixedUpdate()
         {
+            if (!_isMovementEnabled)
+            {
+                return;
+            }
+
             ApplyMovement();
+        }
+
+        /// <summary>
+        /// Locks or unlocks player movement (called by DialogueController or CutsceneManager).
+        /// </summary>
+        public void SetMovementEnabled(bool isEnabled)
+        {
+            _isMovementEnabled = isEnabled;
+
+            if (!isEnabled)
+            {
+                _moveInput = Vector2.zero;
+
+                if (_rb != null)
+                {
+                    // Zero XZ velocity immediately while preserving vertical gravity
+                    _rb.linearVelocity = new Vector3(0f, _rb.linearVelocity.y, 0f);
+                }
+            }
         }
 
         private void ReadInput()
