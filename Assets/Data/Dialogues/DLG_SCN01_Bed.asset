@@ -21,13 +21,27 @@ MonoBehaviour:
   - _speakerName: 
     _content: Press E or Space to close this dialogue.
   _choices:
-  - _choiceText: '[A] Make the bed'
+  - _choiceId: READ_SCN01_BED_A
+    _choiceText: '[1] Inspect tangled sheets'
+    _requiredFlag: 
     _nextDialogue: {fileID: 11400000, guid: 75748bd247457974485f062ba67a5a8d, type: 2}
+    _postAction: 0
     _flagToSet: FLAG_SCN01_BED_TIDIED
     _goodnessDelta: 1
     _apathyDelta: 0
-  - _choiceText: '[B] Leave it messy'
+  - _choiceId: READ_SCN01_BED_B
+    _choiceText: '[2] Check under pillow (Unlocked)'
+    _requiredFlag: FLAG_SCN01_BED_TIDIED
     _nextDialogue: {fileID: 11400000, guid: 81348533c1d8bd3428522657d3719f6b, type: 2}
-    _flagToSet: FLAG_SCN01_BED_IGNORED
+    _postAction: 0
+    _flagToSet: 
     _goodnessDelta: 0
-    _apathyDelta: 1
+    _apathyDelta: 0
+  - _choiceId: 
+    _choiceText: '[3] Step away'
+    _requiredFlag: 
+    _nextDialogue: {fileID: 0}
+    _postAction: 2
+    _flagToSet: 
+    _goodnessDelta: 0
+    _apathyDelta: 0

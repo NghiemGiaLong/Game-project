@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace OrestesGame.Dialogue
 {
+    public enum ChoicePostAction
+    {
+        ReturnToCurrentHub,
+        ReturnToParentHub,
+        EndDialogue
+    }
+
     [Serializable]
     public struct DialogueLine
     {
@@ -19,13 +26,22 @@ namespace OrestesGame.Dialogue
     [Serializable]
     public struct DialogueChoice
     {
+        [Tooltip("Unique ID used to grey out this option after reading (leave empty for 'Leave' / 'Back' buttons).")]
+        [SerializeField] private string _choiceId;
+
         [Tooltip("Button label displayed to the player.")]
         [SerializeField] private string _choiceText;
 
-        [Tooltip("Dialogue asset played after choosing this option. Leave empty to close dialogue.")]
+        [Tooltip("Optional flag required in StoryStateManager for this choice to appear.")]
+        [SerializeField] private string _requiredFlag;
+
+        [Tooltip("Dialogue asset played after choosing this option. Leave empty to act immediately.")]
         [SerializeField] private DialogueData _nextDialogue;
 
-        [Tooltip("Optional flag recorded in StoryStateManager (e.g., FLAG_SCN01_BED_RESTED).")]
+        [Tooltip("What happens after Next Dialogue finishes (or immediately if Next Dialogue is empty).")]
+        [SerializeField] private ChoicePostAction _postAction;
+
+        [Tooltip("Optional flag recorded in StoryStateManager when chosen.")]
         [SerializeField] private string _flagToSet;
 
         [Tooltip("Optional change to Goodness (STAT_COMPASSION).")]
@@ -34,8 +50,11 @@ namespace OrestesGame.Dialogue
         [Tooltip("Optional change to Apathy (STAT_APATHY).")]
         [SerializeField] private int _apathyDelta;
 
+        public string ChoiceId => _choiceId;
         public string ChoiceText => _choiceText;
+        public string RequiredFlag => _requiredFlag;
         public DialogueData NextDialogue => _nextDialogue;
+        public ChoicePostAction PostAction => _postAction;
         public string FlagToSet => _flagToSet;
         public int GoodnessDelta => _goodnessDelta;
         public int ApathyDelta => _apathyDelta;

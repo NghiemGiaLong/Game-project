@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -23,10 +24,17 @@ namespace OrestesGame.Dialogue
         [Tooltip("Parent object containing temporary choice buttons.")]
         [SerializeField] private GameObject _choicesContainer;
 
-        [Tooltip("Assign choice buttons in display order (e.g., Btn_ChoiceA, Btn_ChoiceB).")]
+        [Tooltip("Assign choice buttons in display order (e.g., Btn_ChoiceA, Btn_ChoiceB, Btn_ChoiceC).")]
         [SerializeField] private Button[] _choiceButtons;
 
+        [Header("Read Choice Visuals")]
+        [SerializeField] private Color _unreadTextColor = Color.white;
+        [SerializeField] private Color _readTextColor = new Color(0.55f, 0.55f, 0.55f, 0.55f);
+        [SerializeField] private Color _unreadButtonColor = Color.white;
+        [SerializeField] private Color _readButtonColor = new Color(0.7f, 0.7f, 0.7f, 0.55f);
+
         private TMP_Text[] _choiceButtonLabels;
+        private Image[] _choiceButtonImages;
 
         private void Awake()
         {
@@ -76,10 +84,12 @@ namespace OrestesGame.Dialogue
             if (_choiceButtons == null || _choiceButtons.Length == 0)
             {
                 _choiceButtonLabels = System.Array.Empty<TMP_Text>();
+                _choiceButtonImages = System.Array.Empty<Image>();
                 return;
             }
 
             _choiceButtonLabels = new TMP_Text[_choiceButtons.Length];
+            _choiceButtonImages = new Image[_choiceButtons.Length];
 
             for (int i = 0; i < _choiceButtons.Length; i++)
             {
@@ -90,6 +100,7 @@ namespace OrestesGame.Dialogue
                 }
 
                 _choiceButtonLabels[i] = button.GetComponentInChildren<TMP_Text>(true);
+                _choiceButtonImages[i] = button.GetComponent<Image>();
 
                 int capturedIndex = i;
                 button.onClick.AddListener(() => HandleChoiceButtonClicked(capturedIndex));
@@ -119,7 +130,7 @@ namespace OrestesGame.Dialogue
             }
         }
 
-        private void HandleChoicesPresented(DialogueChoice[] choices)
+        private void HandleChoicesPresented(IReadOnlyList<DialogueChoice> choices)
         {
             if (_choicesContainer == null || _choiceButtons == null)
             {
@@ -136,18 +147,32 @@ namespace OrestesGame.Dialogue
                     continue;
                 }
 
-                bool isVisible = choices != null && i < choices.Length;
+                bool isVisible = choices != null && i < choices.Count;
                 button.gameObject.SetActive(isVisible);
 
-                if (isVisible && _choiceButtonLabels[i] != null)
+                if (!isVisible)
                 {
-                    _choiceButtonLabels[i].text = choices[i].ChoiceText;
+                    continue;
+                }
+
+                DialogueChoice choice = choices[i];
+                bool isAlreadyRead = _dialogueController != null && _dialogueController.IsChoiceRead(choice.ChoiceId);
+
+                if (_choiceButtonLabels[i] != null)
+                {
+                    _choiceButtonLabels[i].text = choice.ChoiceText;
+                    _choiceButtonLabels[i].color = isAlreadyRead ? _readTextColor : _unreadTextColor;
+                }
+
+                if (_choiceButtonImages[i] != null)
+                {
+                    _choiceButtonImages[i].color = isAlreadyRead ? _readButtonColor : _unreadButtonColor;
                 }
             }
 
-            if (choices != null && choices.Length > _choiceButtons.Length)
+            if (choices != null && choices.Count > _choiceButtons.Length)
             {
-                Debug.LogWarning($"[DialogueUIView] Dialogue has {choices.Length} choices, but only {_choiceButtons.Length} buttons are assigned.");
+                Debug.LogWarning($"[DialogueUIView] Dialogue has {choices.Count} visible choices, but only {_choiceButtons.Length} buttons are assigned.");
             }
         }
 
@@ -171,13 +196,13 @@ namespace OrestesGame.Dialogue
             }
         }
 
-        private void HandleChoiceButtonClicked(int choiceIndex)
+        private void HandleChoiceButtonClicked(int visibleChoiceIndex)
         {
             ClearSelectedUI();
 
             if (_dialogueController != null)
             {
-                _dialogueController.SelectChoice(choiceIndex);
+                _dialogueController.SelectChoice(visibleChoiceIndex);
             }
         }
 
