@@ -11,37 +11,45 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4a6c0caf72f405447ad432086ee0c55a, type: 3}
   m_Name: DLG_SCN01_Bed
-  m_EditorClassIdentifier: Assembly-CSharp::OrestesGame.Dialogue.DialogueData
-  _dialogueId: DLG_Test
-  _lines:
+  m_EditorClassIdentifier: Assembly-CSharp::Orestes.Dialogue.DialogueData
+  _nodes:
   - _speakerName: Orestes
-    _content: The sheets are still tangled from the nightmare.
+    _content: "Chi\u1EBFc gi\u01B0\u1EDDng v\u1EABn nh\xE0u nh\u0129 sau c\u01A1n
+      \xE1c m\u1ED9ng l\xFAc r\u1EA1ng s\xE1ng."
+    _setFlag: 
+    _nextNodeIndex: -1
+    _choices:
+    - _choiceText: "Ch\u1EC9nh l\u1EA1i g\u1ED1i v\xE0 ch\u0103n"
+      _choiceId: scn01_bed_tidy
+      _requiredFlag: 
+      _setFlag: FLAG_TIDIED_BED
+      _compassionDelta: 1
+      _apathyDelta: 0
+      _nextNodeIndex: 1
+    - _choiceText: "R\u1EDDi \u0111i"
+      _choiceId: 
+      _requiredFlag: 
+      _setFlag: FLAG_TIDIED_BED
+      _compassionDelta: 1
+      _apathyDelta: 0
+      _nextNodeIndex: -1
   - _speakerName: Orestes
-    _content: Another morning in Avalon. Same ceiling, same silence.
-  - _speakerName: 
-    _content: Press E or Space to close this dialogue.
-  _choices:
-  - _choiceId: READ_SCN01_BED_A
-    _choiceText: '[1] Inspect tangled sheets'
-    _requiredFlag: 
-    _nextDialogue: {fileID: 11400000, guid: 75748bd247457974485f062ba67a5a8d, type: 2}
-    _postAction: 0
-    _flagToSet: FLAG_SCN01_BED_TIDIED
-    _goodnessDelta: 1
-    _apathyDelta: 0
-  - _choiceId: READ_SCN01_BED_B
-    _choiceText: '[2] Check under pillow (Unlocked)'
-    _requiredFlag: FLAG_SCN01_BED_TIDIED
-    _nextDialogue: {fileID: 11400000, guid: 81348533c1d8bd3428522657d3719f6b, type: 2}
-    _postAction: 0
-    _flagToSet: 
-    _goodnessDelta: 0
-    _apathyDelta: 0
-  - _choiceId: 
-    _choiceText: '[3] Step away'
-    _requiredFlag: 
-    _nextDialogue: {fileID: 0}
-    _postAction: 2
-    _flagToSet: 
-    _goodnessDelta: 0
-    _apathyDelta: 0
+    _content: "\xCDt nh\u1EA5t c\u0103n ph\xF2ng tr\xF4ng \u0111\u1EE1 b\u1EEBa b\u1ED9n
+      h\u01A1n m\u1ED9t ch\xFAt."
+    _setFlag: 
+    _nextNodeIndex: 0
+    _choices:
+    - _choiceText: "Ch\u1EC9nh l\u1EA1i g\u1ED1i v\xE0 ch\u0103n"
+      _choiceId: scn01_bed_tidy
+      _requiredFlag: 
+      _setFlag: FLAG_TIDIED_BED
+      _compassionDelta: 1
+      _apathyDelta: 0
+      _nextNodeIndex: 1
+    - _choiceText: "R\u1EDDi \u0111i"
+      _choiceId: 
+      _requiredFlag: 
+      _setFlag: FLAG_TIDIED_BED
+      _compassionDelta: 1
+      _apathyDelta: 0
+      _nextNodeIndex: -1

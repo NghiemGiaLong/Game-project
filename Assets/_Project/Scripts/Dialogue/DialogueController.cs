@@ -1,401 +1,222 @@
 using System;
 using System.Collections.Generic;
 using OrestesGame.Core;
-using OrestesGame.Interaction;
-using OrestesGame.Player;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
-namespace OrestesGame.Dialogue
+namespace Orestes.Dialogue
 {
+    public readonly struct ResolvedDialogueChoice
+    {
+        public DialogueChoice Choice { get; }
+        public bool IsRead { get; }
+
+        public ResolvedDialogueChoice(DialogueChoice choice, bool isRead)
+        {
+            Choice = choice;
+            IsRead = isRead;
+        }
+    }
+
     public class DialogueController : MonoBehaviour
     {
-        [Header("Input")]
-        [Tooltip("Primary advance key (assign Player/Interact for E).")]
-        [SerializeField] private InputActionReference _advanceAction;
+        public static DialogueController Instance { get; private set; }
 
-        [Tooltip("Optional secondary advance key (assign Player/Jump for Space).")]
-        [SerializeField] private InputActionReference _secondaryAdvanceAction;
+        [Header("Dependencies")]
+        [Tooltip("Optional explicit reference. Falls back to StoryStateManager on the same object or Singleton.")]
+        [SerializeField] private StoryStateManager _storyState;
 
-        [Header("Player Lock References")]
-        [Tooltip("PlayerMovement25D on Player_Orestes in the scene.")]
-        [SerializeField] private PlayerMovement25D _playerMovement;
+        [Header("Debug")]
+        [SerializeField] private bool _logDialogueFlow = true;
 
-        [Tooltip("PlayerInteractor on Player_Orestes in the scene.")]
-        [SerializeField] private PlayerInteractor _playerInteractor;
+        private readonly List<ResolvedDialogueChoice> _resolvedChoices = new List<ResolvedDialogueChoice>(8);
+        private int _startedFrame = -1;
 
-        [Header("Story State")]
-        [Tooltip("StoryStateManager used to record flags, read choices, and hidden stats.")]
-        [SerializeField] private StoryStateManager _storyStateManager;
-
-        private readonly Stack<DialogueData> _hubStack = new Stack<DialogueData>();
-        private readonly List<int> _visibleChoiceIndices = new List<int>(8);
-        private readonly List<DialogueChoice> _visibleChoicesBuffer = new List<DialogueChoice>(8);
-
-        private DialogueData _currentDialogue;
-        private int _currentLineIndex = -1;
-        private bool _isDialogueActive;
-        private bool _isWaitingForChoice;
-
-        // Frame guards prevent the same E/Space press from skipping line 0 or re-opening dialogue
-        private int _openedFrame = -1;
-        private int _closedFrame = -1;
-        private bool _hasPendingInteractionUnlock;
-
-        public bool IsDialogueActive => _isDialogueActive;
-        public bool IsWaitingForChoice => _isWaitingForChoice;
+        public bool IsDialogueActive { get; private set; }
+        public DialogueData CurrentDialogue { get; private set; }
+        public DialogueNode CurrentNode { get; private set; }
 
         public event Action OnDialogueStarted;
-        public event Action<DialogueLine> OnLineDisplayed;
-        public event Action<IReadOnlyList<DialogueChoice>> OnChoicesPresented;
-        public event Action OnChoicesHidden;
+        public event Action<DialogueNode, IReadOnlyList<ResolvedDialogueChoice>> OnNodeChanged;
         public event Action OnDialogueEnded;
 
-        private void OnEnable()
+        private void Awake()
         {
-            SubscribeInput(_advanceAction);
-            SubscribeInput(_secondaryAdvanceAction);
-        }
-
-        private void OnDisable()
-        {
-            UnsubscribeInput(_advanceAction);
-            UnsubscribeInput(_secondaryAdvanceAction);
-        }
-
-        private void Update()
-        {
-            if (_hasPendingInteractionUnlock && Time.frameCount > _closedFrame)
+            if (Instance != null && Instance != this)
             {
-                _hasPendingInteractionUnlock = false;
-                if (_playerInteractor != null)
-                {
-                    _playerInteractor.SetInteractionEnabled(true);
-                }
+                Destroy(this);
+                return;
+            }
+
+            Instance = this;
+
+            if (_storyState == null)
+            {
+                TryGetComponent(out _storyState);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
             }
         }
 
         public void StartDialogue(DialogueData dialogueData)
         {
-            if (_isDialogueActive)
+            if (IsDialogueActive || dialogueData == null || dialogueData.NodeCount == 0)
             {
                 return;
             }
 
-            if (dialogueData == null || !dialogueData.HasLines)
+            ResolveStoryState();
+
+            CurrentDialogue = dialogueData;
+            IsDialogueActive = true;
+            _startedFrame = Time.frameCount;
+
+            if (_logDialogueFlow)
             {
-                Debug.LogWarning("[DialogueController] Cannot start dialogue: DialogueData is null or empty.");
-                return;
+                Debug.Log($"[Dialogue] Started: '{dialogueData.name}'");
             }
 
-            _hubStack.Clear();
-            _isDialogueActive = true;
-            _openedFrame = Time.frameCount;
-            _hasPendingInteractionUnlock = false;
-
-            LockPlayerControl(true);
             OnDialogueStarted?.Invoke();
-
-            BeginDialogueNode(dialogueData);
+            GoToNode(0);
         }
 
         public void AdvanceDialogue()
         {
-            if (!_isDialogueActive || _isWaitingForChoice)
+            // Prevent same-frame E key press from immediately skipping Node 0
+            if (!IsDialogueActive || CurrentNode == null || Time.frameCount == _startedFrame)
             {
                 return;
             }
 
-            _currentLineIndex++;
-
-            if (_currentLineIndex >= _currentDialogue.Lines.Length)
+            if (_resolvedChoices.Count > 0)
             {
-                if (TryPresentChoicesForCurrentNode())
-                {
-                    return;
-                }
-
-                // If this was a leaf branch inside a Hub/Sub-Hub, return to the active Hub menu
-                if (_hubStack.Count > 0)
-                {
-                    ResumeHub(_hubStack.Pop());
-                    return;
-                }
-
-                EndDialogue();
                 return;
             }
 
-            DisplayCurrentLine();
+            ApplyNodeFlag(CurrentNode);
+            GoToNode(CurrentNode.NextNodeIndex);
         }
 
         public void SelectChoice(int visibleChoiceIndex)
         {
-            if (!_isDialogueActive || !_isWaitingForChoice || _currentDialogue == null)
+            if (!IsDialogueActive || CurrentNode == null)
             {
                 return;
             }
 
-            if (visibleChoiceIndex < 0 || visibleChoiceIndex >= _visibleChoiceIndices.Count)
+            if (visibleChoiceIndex < 0 || visibleChoiceIndex >= _resolvedChoices.Count)
             {
-                Debug.LogWarning($"[DialogueController] Visible choice index out of range: {visibleChoiceIndex}");
                 return;
             }
 
-            int rawIndex = _visibleChoiceIndices[visibleChoiceIndex];
-            DialogueChoice selectedChoice = _currentDialogue.Choices[rawIndex];
-            DialogueData sourceHub = _currentDialogue;
+            DialogueChoice selected = _resolvedChoices[visibleChoiceIndex].Choice;
+            ApplyNodeFlag(CurrentNode);
 
-            _isWaitingForChoice = false;
-            _openedFrame = Time.frameCount;
-
-            OnChoicesHidden?.Invoke();
-            RecordChoiceRead(selectedChoice);
-            ApplyChoiceState(selectedChoice);
-
-            switch (selectedChoice.PostAction)
+            if (_storyState != null)
             {
-                case ChoicePostAction.ReturnToCurrentHub:
-                    if (selectedChoice.NextDialogue != null && selectedChoice.NextDialogue.HasLines)
-                    {
-                        _hubStack.Push(sourceHub);
-                        BeginDialogueNode(selectedChoice.NextDialogue);
-                    }
-                    else
-                    {
-                        ResumeHub(sourceHub);
-                    }
-                    break;
+                if (!string.IsNullOrWhiteSpace(selected.ChoiceId))
+                {
+                    _storyState.MarkChoiceRead(selected.ChoiceId);
+                }
 
-                case ChoicePostAction.ReturnToParentHub:
-                    if (selectedChoice.NextDialogue != null && selectedChoice.NextDialogue.HasLines)
-                    {
-                        // Do not push sourceHub so finishing NextDialogue pops straight to parent Hub
-                        BeginDialogueNode(selectedChoice.NextDialogue);
-                    }
-                    else if (_hubStack.Count > 0)
-                    {
-                        ResumeHub(_hubStack.Pop());
-                    }
-                    else
-                    {
-                        EndDialogue();
-                    }
-                    break;
-
-                case ChoicePostAction.EndDialogue:
-                default:
-                    _hubStack.Clear();
-                    if (selectedChoice.NextDialogue != null && selectedChoice.NextDialogue.HasLines)
-                    {
-                        BeginDialogueNode(selectedChoice.NextDialogue);
-                    }
-                    else
-                    {
-                        EndDialogue();
-                    }
-                    break;
-            }
-        }
-
-        public bool IsChoiceRead(string choiceId)
-        {
-            if (_storyStateManager == null || string.IsNullOrWhiteSpace(choiceId))
-            {
-                return false;
+                _storyState.ApplyChoiceEffects(selected.SetFlag, selected.CompassionDelta, selected.ApathyDelta);
             }
 
-            return _storyStateManager.IsChoiceRead(choiceId);
+            GoToNode(selected.NextNodeIndex);
         }
 
-        private void BeginDialogueNode(DialogueData dialogueData)
+        public void ForceEndDialogue()
         {
-            _currentDialogue = dialogueData;
-            _currentLineIndex = 0;
-            _isWaitingForChoice = false;
-
-            OnChoicesHidden?.Invoke();
-            DisplayCurrentLine();
+            EndDialogue();
         }
 
-        private void ResumeHub(DialogueData hubDialogue)
+        private void GoToNode(int nodeIndex)
         {
-            if (hubDialogue == null || !hubDialogue.HasLines)
+            if (nodeIndex < 0 || CurrentDialogue == null || !CurrentDialogue.TryGetNode(nodeIndex, out DialogueNode nextNode))
             {
                 EndDialogue();
                 return;
             }
 
-            _currentDialogue = hubDialogue;
-            // Show the Hub's final prompt line while re-opening its choice list
-            _currentLineIndex = hubDialogue.Lines.Length - 1;
-            DisplayCurrentLine();
-
-            if (!TryPresentChoicesForCurrentNode())
-            {
-                if (_hubStack.Count > 0)
-                {
-                    ResumeHub(_hubStack.Pop());
-                }
-                else
-                {
-                    EndDialogue();
-                }
-            }
+            CurrentNode = nextNode;
+            BuildResolvedChoices(CurrentNode);
+            OnNodeChanged?.Invoke(CurrentNode, _resolvedChoices);
         }
 
-        private bool TryPresentChoicesForCurrentNode()
+        private void BuildResolvedChoices(DialogueNode node)
         {
-            _visibleChoiceIndices.Clear();
-            _visibleChoicesBuffer.Clear();
+            _resolvedChoices.Clear();
 
-            if (_currentDialogue == null || !_currentDialogue.HasChoices)
+            if (!node.HasChoices)
             {
-                return false;
+                return;
             }
 
-            DialogueChoice[] allChoices = _currentDialogue.Choices;
-            for (int i = 0; i < allChoices.Length; i++)
+            DialogueChoice[] choices = node.Choices;
+            for (int i = 0; i < choices.Length; i++)
             {
-                if (!IsChoiceConditionMet(allChoices[i]))
+                DialogueChoice choice = choices[i];
+                if (choice == null)
                 {
                     continue;
                 }
 
-                _visibleChoiceIndices.Add(i);
-                _visibleChoicesBuffer.Add(allChoices[i]);
-            }
+                if (!string.IsNullOrWhiteSpace(choice.RequiredFlag))
+                {
+                    if (_storyState == null || !_storyState.HasFlag(choice.RequiredFlag))
+                    {
+                        continue;
+                    }
+                }
 
-            if (_visibleChoicesBuffer.Count == 0)
-            {
-                return false;
-            }
+                bool isRead = _storyState != null
+                    && !string.IsNullOrWhiteSpace(choice.ChoiceId)
+                    && _storyState.IsChoiceRead(choice.ChoiceId);
 
-            _isWaitingForChoice = true;
-            OnChoicesPresented?.Invoke(_visibleChoicesBuffer);
-            return true;
+                _resolvedChoices.Add(new ResolvedDialogueChoice(choice, isRead));
+            }
         }
 
-        private bool IsChoiceConditionMet(DialogueChoice choice)
+        private void ApplyNodeFlag(DialogueNode node)
         {
-            if (string.IsNullOrWhiteSpace(choice.RequiredFlag))
+            if (_storyState != null && !string.IsNullOrWhiteSpace(node.SetFlag))
             {
-                return true;
+                _storyState.AddFlag(node.SetFlag);
             }
-
-            if (_storyStateManager == null)
-            {
-                return false;
-            }
-
-            return _storyStateManager.HasFlag(choice.RequiredFlag);
-        }
-
-        private void DisplayCurrentLine()
-        {
-            DialogueLine line = _currentDialogue.Lines[_currentLineIndex];
-            OnLineDisplayed?.Invoke(line);
-        }
-
-        private void RecordChoiceRead(DialogueChoice choice)
-        {
-            if (_storyStateManager == null || string.IsNullOrWhiteSpace(choice.ChoiceId))
-            {
-                return;
-            }
-
-            _storyStateManager.MarkChoiceRead(choice.ChoiceId);
-        }
-
-        private void ApplyChoiceState(DialogueChoice choice)
-        {
-            bool hasStateEffect = !string.IsNullOrWhiteSpace(choice.FlagToSet)
-                || choice.GoodnessDelta != 0
-                || choice.ApathyDelta != 0;
-
-            if (!hasStateEffect)
-            {
-                return;
-            }
-
-            if (_storyStateManager == null)
-            {
-                Debug.LogWarning("[DialogueController] StoryStateManager is not assigned; choice flag/stats were skipped.");
-                return;
-            }
-
-            _storyStateManager.ApplyChoiceEffects(choice.FlagToSet, choice.GoodnessDelta, choice.ApathyDelta);
         }
 
         private void EndDialogue()
         {
-            _hubStack.Clear();
-            _visibleChoiceIndices.Clear();
-            _visibleChoicesBuffer.Clear();
+            if (!IsDialogueActive)
+            {
+                return;
+            }
 
-            _isDialogueActive = false;
-            _isWaitingForChoice = false;
-            _currentDialogue = null;
-            _currentLineIndex = -1;
-            _closedFrame = Time.frameCount;
+            string endedName = CurrentDialogue != null ? CurrentDialogue.name : "(unknown)";
+            IsDialogueActive = false;
+            CurrentDialogue = null;
+            CurrentNode = null;
+            _resolvedChoices.Clear();
 
-            OnChoicesHidden?.Invoke();
-            LockPlayerControl(false);
+            if (_logDialogueFlow)
+            {
+                Debug.Log($"[Dialogue] Ended: '{endedName}'");
+            }
+
             OnDialogueEnded?.Invoke();
         }
 
-        private void LockPlayerControl(bool isLocked)
+        private void ResolveStoryState()
         {
-            if (_playerMovement != null)
+            if (_storyState == null)
             {
-                _playerMovement.SetMovementEnabled(!isLocked);
+                _storyState = StoryStateManager.Instance;
             }
-
-            if (_playerInteractor == null)
-            {
-                return;
-            }
-
-            if (isLocked)
-            {
-                _playerInteractor.SetInteractionEnabled(false);
-            }
-            else
-            {
-                // Re-enable on the next frame so closing with E does not re-trigger IInteractable
-                _hasPendingInteractionUnlock = true;
-            }
-        }
-
-        private void HandleAdvancePerformed(InputAction.CallbackContext context)
-        {
-            if (!_isDialogueActive || _isWaitingForChoice || Time.frameCount == _openedFrame)
-            {
-                return;
-            }
-
-            AdvanceDialogue();
-        }
-
-        private void SubscribeInput(InputActionReference actionRef)
-        {
-            if (actionRef == null)
-            {
-                return;
-            }
-
-            actionRef.action.performed += HandleAdvancePerformed;
-            actionRef.action.Enable();
-        }
-
-        private void UnsubscribeInput(InputActionReference actionRef)
-        {
-            if (actionRef == null)
-            {
-                return;
-            }
-
-            actionRef.action.performed -= HandleAdvancePerformed;
         }
     }
 }

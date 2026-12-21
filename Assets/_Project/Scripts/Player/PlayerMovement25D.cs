@@ -1,3 +1,4 @@
+using Orestes.Dialogue;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -32,6 +33,9 @@ namespace OrestesGame.Player
         private Vector2 _moveInput;
         private bool _isMovementEnabled = true;
 
+        private DialogueController _dialogueController;
+        private bool _isDialogueSubscribed;
+
         public bool IsMoving => _isMovementEnabled && _moveInput.sqrMagnitude > 0.001f;
 
         private void Awake()
@@ -58,6 +62,14 @@ namespace OrestesGame.Player
             {
                 _moveAction.action.Enable();
             }
+
+            TrySubscribeDialogue();
+        }
+
+        private void Start()
+        {
+            // Retry after all Awake() calls in case GameSystems initialized later
+            TrySubscribeDialogue();
         }
 
         private void OnDisable()
@@ -67,6 +79,7 @@ namespace OrestesGame.Player
                 _moveAction.action.Disable();
             }
 
+            UnsubscribeDialogue();
             _moveInput = Vector2.zero;
         }
 
@@ -164,5 +177,44 @@ namespace OrestesGame.Player
                 _spriteRenderer.flipX = !_defaultFacingLeft;
             }
         }
+
+        private void TrySubscribeDialogue()
+        {
+            if (_isDialogueSubscribed)
+            {
+                return;
+            }
+
+            _dialogueController = DialogueController.Instance;
+            if (_dialogueController == null)
+            {
+                return;
+            }
+
+            _dialogueController.OnDialogueStarted += HandleDialogueStarted;
+            _dialogueController.OnDialogueEnded += HandleDialogueEnded;
+            _isDialogueSubscribed = true;
+
+            if (_dialogueController.IsDialogueActive)
+            {
+                SetMovementEnabled(false);
+            }
+        }
+
+        private void UnsubscribeDialogue()
+        {
+            if (!_isDialogueSubscribed || _dialogueController == null)
+            {
+                return;
+            }
+
+            _dialogueController.OnDialogueStarted -= HandleDialogueStarted;
+            _dialogueController.OnDialogueEnded -= HandleDialogueEnded;
+            _dialogueController = null;
+            _isDialogueSubscribed = false;
+        }
+
+        private void HandleDialogueStarted() => SetMovementEnabled(false);
+        private void HandleDialogueEnded() => SetMovementEnabled(true);
     }
 }
