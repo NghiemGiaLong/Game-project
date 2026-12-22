@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a6c0caf72f405447ad432086ee0c55a, type: 3}
+  m_Name: DLG_SCN01_Wardrobe
+  m_EditorClassIdentifier: Assembly-CSharp::Orestes.Dialogue.DialogueData
+  _nodes:
+  - _speakerName: Orestes
+    _content: "B\u1ED9 qu\xE2n ph\u1EE5c c\u0169 b\u1ECB \u0111\u1EA9y s\xE2u v\xE0o
+      g\xF3c t\u1EE7, n\u1EB1m t\xE1ch bi\u1EC7t h\u1EB3n v\u1EDBi m\u1EA5y chi\u1EBFc
+      s\u01A1 mi th\u01B0\u1EDDng ng\xE0y."
+    _setFlag: 
+    _nextNodeIndex: -1
+    _choices:
+    - _choiceText: "Ch\u1EA1m nh\u1EB9 v\xE0o c\u1ED5 \xE1o qu\xE2n ph\u1EE5c"
+      _choiceId: scn01_wardrobe_touch
+      _requiredFlag: 
+      _setFlag: FLAG_CHECKED_WARDROBE
+      _compassionDelta: 1
+      _apathyDelta: 0
+      _nextNodeIndex: 1
+    - _choiceText: "\u0110\xF3ng c\xE1nh t\u1EE7 l\u1EA1i ngay"
+      _choiceId: scn01_wardrobe_close
+      _requiredFlag: 
+      _setFlag: FLAG_CHECKED_WARDROBE
+      _compassionDelta: 0
+      _apathyDelta: 1
+      _nextNodeIndex: 2
+  - _speakerName: Orestes
+    _content: "M\xF9i v\u1EA3i \u1EA9m v\u1EABn c\xF2n y nguy\xEAn. C\xF3 nh\u1EEFng
+      chuy\u1EC7n kh\xF4ng bi\u1EBFn m\u1EA5t ch\u1EC9 v\xEC m\xECnh c\u1EA5t n\xF3
+      v\xE0o b\xF3ng t\u1ED1i."
+    _setFlag: 
+    _nextNodeIndex: -1
+    _choices: []
+  - _speakerName: Orestes
+    _content: "Ng\u01B0\u1EDDi ta g\u1ECDi m\xECnh l\xE0 anh h\xF9ng nh\u1EDD b\u1ED9
+      \u0111\u1ED3 \u0111\xF3. \u0110\xF3ng l\u1EA1i \u0111i, nh\xECn th\xEAm ch\u1EC9
+      th\u1EA5y ng\u1ED9t ng\u1EA1t."
+    _setFlag: 
+    _nextNodeIndex: -1
+    _choices: []

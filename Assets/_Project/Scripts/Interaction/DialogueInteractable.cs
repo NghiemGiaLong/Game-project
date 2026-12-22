@@ -1,4 +1,5 @@
 using Orestes.Dialogue;
+using OrestesGame.Core;
 using OrestesGame.Interaction;
 using UnityEngine;
 
@@ -15,8 +16,17 @@ namespace Orestes.Interaction
         [SerializeField] private Transform _interactionPoint;
 
         [Header("Dialogue")]
+        [Tooltip("Primary dialogue played before the completion flag is set.")]
         [SerializeField] private DialogueData _dialogueData;
 
+        [Header("Post-Completion Dialogue (Optional)")]
+        [Tooltip("If StoryStateManager already has this flag, plays After Flag Dialogue instead.")]
+        [SerializeField] private string _completedFlag;
+
+        [Tooltip("Short monologue played on subsequent interactions without granting stats again.")]
+        [SerializeField] private DialogueData _afterFlagDialogue;
+
+        [Header("Dependencies")]
         [Tooltip("Optional explicit reference. Falls back to DialogueController.Instance.")]
         [SerializeField] private DialogueController _dialogueController;
 
@@ -27,7 +37,8 @@ namespace Orestes.Interaction
         {
             get
             {
-                if (_dialogueData == null)
+                DialogueData activeDialogue = ResolveActiveDialogue();
+                if (activeDialogue == null || activeDialogue.NodeCount == 0)
                 {
                     return false;
                 }
@@ -39,12 +50,29 @@ namespace Orestes.Interaction
 
         public void Interact(GameObject interactor)
         {
-            if (!CanInteract)
+            DialogueData activeDialogue = ResolveActiveDialogue();
+            DialogueController controller = ResolveController();
+
+            if (activeDialogue == null || activeDialogue.NodeCount == 0 || controller == null || controller.IsDialogueActive)
             {
                 return;
             }
 
-            ResolveController().StartDialogue(_dialogueData);
+            controller.StartDialogue(activeDialogue);
+        }
+
+        private DialogueData ResolveActiveDialogue()
+        {
+            if (!string.IsNullOrWhiteSpace(_completedFlag) && _afterFlagDialogue != null)
+            {
+                StoryStateManager storyState = StoryStateManager.Instance;
+                if (storyState != null && storyState.HasFlag(_completedFlag))
+                {
+                    return _afterFlagDialogue;
+                }
+            }
+
+            return _dialogueData;
         }
 
         private DialogueController ResolveController()
